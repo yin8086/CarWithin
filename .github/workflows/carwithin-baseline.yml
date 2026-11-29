@@ -1,0 +1,41 @@
+name: CarWithin baseline IPA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/carwithin-baseline.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: xmz28/CarWithin
+          ref: v1.0.6
+          persist-credentials: false
+      - name: Build the upstream source
+        run: |
+          xcodebuild -version
+          python3 Tools/generate_project.py
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/source CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC
+      - name: Package and verify the unsigned IPA
+        shell: bash
+        run: |
+          apps=(build/source/Build/Products/Release-iphoneos/*.app)
+          [[ ${#apps[@]} -eq 1 && -d "${apps[0]}" ]]
+          app="${apps[0]}"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          lipo -verify_arch arm64 "$app/$executable"
+          mkdir Payload
+          ditto "$app" "Payload/${app##*/}"
+          zip -qry CarWithin-1.0.6-source-unsigned.ipa Payload
+          unzip -tq CarWithin-1.0.6-source-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-1.0.6-source-unsigned
+          path: CarWithin-1.0.6-source-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
