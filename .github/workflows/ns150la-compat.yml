@@ -1,0 +1,22 @@
+﻿name: NS150LA compatibility
+on:
+  push:
+    branches: [ci/ns150la-compat]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check legacy compatibility
+        run: python3 Tools/verify_legacy62.py
+      - name: Run motorcycle protocol smoke tests
+        run: bash Tools/test_motorcycle.sh
+      - name: Run PXC protocol smoke tests
+        run: bash Tools/test_tailing.sh
+      - name: Build unsigned iOS Release
+        run: xcodebuild -quiet -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
