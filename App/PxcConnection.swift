@@ -219,10 +219,16 @@ final class PxcConnection: @unchecked Sendable {
                 log("\(dashboard) ★ 仪表回连 TCP\(port)（来自 \(targetIP)）")
                 if port == Port.video {
                     condition.lock()
-                    let installed = video == nil && !closed
-                    if installed { video = socket; condition.broadcast() }
+                    if video == nil && !closed { video = socket; condition.broadcast() }
+                    else {
+                        socket.close()
+                        // Only NS150LA treats a closed video socket as a session failure.
+                        if variant == .ns150la {
+                            condition.unlock()
+                            continue
+                        }
+                    }
                     condition.unlock()
-                    if !installed { socket.close(); continue }
                 }
                 DispatchQueue.global(qos: .userInitiated).async { [self] in serve(socket, port: port) }
             }
