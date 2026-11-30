@@ -32,6 +32,11 @@ func cfmotoNegotiationSmoke() throws {
     let hondaProof = try hondaIdentity.sign("ns150la-fixture")
     precondition(hondaProof.count == 128)
     try hondaIdentity.verify(hondaProof, huid: "ns150la-fixture")
+    let initial = "192.0.2.2"
+    precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: "192.0.2.3") == "192.0.2.3")
+    precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: nil) == nil)
+    precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: "198.51.100.2") == nil)
+    precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: "192.0.2.1") == nil)
     for invalid in [Data(), Data([0, 4, 0]), body(0, 480), body(65535, 480), body(800, 0)] {
         do { _ = try PxcConnection.validatedMediaSize(invalid); fatalError("Accepted invalid PXC media configuration") }
         catch TailingError.protocolFailure { }

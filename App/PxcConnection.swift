@@ -104,6 +104,12 @@ final class PxcConnection: @unchecked Sendable {
         return parts.joined(separator: ".")
     }
 
+    static func ns150laRetryAddress(initial: String, current: String?) -> String? {
+        guard let current, let expectedGateway = gateway(for: initial),
+              current != expectedGateway, gateway(for: current) == expectedGateway else { return nil }
+        return current
+    }
+
     struct CaptureConfiguration {
         let size: MediaSize
         let reportedFPS: UInt32?
@@ -174,6 +180,10 @@ final class PxcConnection: @unchecked Sendable {
         defer { condition.unlock() }
         while !closed && failure == nil && (huid == nil || !configured || !mediaStarted || video == nil) {
             if !condition.wait(until: deadline) {
+                if variant == .ns150la {
+                    let stages = "身份已回应=\(huid != nil)，媒体已配置=\(configured)，收到开流请求=\(mediaStarted)，视频已回连=\(video != nil)"
+                    throw TailingError.timeout("仪表未完成媒体协商（\(stages)），请确认仪表停在「手机互联」页面并退出官方投屏")
+                }
                 throw TailingError.timeout("仪表未完成媒体协商，请确认仪表停在「手机互联」页面并退出官方投屏")
             }
         }

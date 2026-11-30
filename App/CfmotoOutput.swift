@@ -136,11 +136,21 @@ final class CfmotoOutput {
                 var retryAttempt = 0
                 let retryDelays = [1.5, 3.0, 5.0]
                 var disconnectedSince: TimeInterval?
-                let maxReconnectDuration: TimeInterval = 180
                 let identityProvider: () throws -> TailingIdentity =
                     profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
                 while active {
-                    let conn = PxcConnection(localIP: localAddress, targetIP: targetAddress,
+                    var attemptAddress = localAddress
+                    if profile.pxcVariant == .ns150la, let since = disconnectedSince {
+                        if reconnectExpired(since: since) { break }
+                        guard let current = PxcConnection.ns150laRetryAddress(
+                            initial: localAddress, current: ReceiverConfiguration.wifiIPv4Address()) else {
+                            report("等待重新连接仪表 Wi-Fi…")
+                            sleepWhileActive(retryDelays[0])
+                            continue
+                        }
+                        attemptAddress = current
+                    }
+                    let conn = PxcConnection(localIP: attemptAddress, targetIP: targetAddress,
                                              phone: phone, dashboard: profile.label,
                                              identityProvider: identityProvider,
                                              discoversEasyConn: profile.discoversEasyConn,
@@ -215,20 +225,13 @@ final class CfmotoOutput {
                             }
                             let now = ProcessInfo.processInfo.systemUptime
                             if disconnectedSince == nil { disconnectedSince = now }
-                            if let since = disconnectedSince, now - since >= maxReconnectDuration {
-                                onLog("\(profile.label)连续 3 分钟无法连接仪表，已自动停止以节省后台资源")
-                                report("\(profile.label)持续连接失败，已自动停止")
-                                clearConnection(conn)
-                                conn.close()
-                                onGiveUp?()
-                                break
-                            }
+                            clearConnection(conn)
+                            conn.close()
+                            if let since = disconnectedSince, reconnectExpired(since: since, now: now) { break }
                             let delay = retryDelays[min(retryAttempt, retryDelays.count - 1)]
                             retryAttempt += 1
                             onLog("\(profile.label)输出中断（\(error.localizedDescription)），\(String(format: "%.1f", delay)) 秒后自动重连（第 \(retryAttempt) 次）")
                             report("\(profile.label)断开，正在重连…")
-                            clearConnection(conn)
-                            conn.close()
                             sleepWhileActive(delay)
                             continue
                         }
@@ -242,6 +245,14 @@ final class CfmotoOutput {
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
+
+        private func reconnectExpired(since: TimeInterval, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+            guard now - since >= 180 else { return false }
+            onLog("\(profile.label)连续 3 分钟无法连接仪表，已自动停止以节省后台资源")
+            report("\(profile.label)持续连接失败，已自动停止")
+            onGiveUp?()
+            return true
+        }
 
         private func installConnection(_ next: PxcConnection) -> Bool {
             let previous: PxcConnection? = lock.withLock {
