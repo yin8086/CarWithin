@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 'eddc27963223aa4c49b1cc63fdf286907023c292'
+          ref: '2e0cbc70b14d213ba8b048a8f7eb0915cfa40f07'
           persist-credentials: false
       - name: Check legacy compatibility
         run: python3 Tools/verify_legacy62.py
