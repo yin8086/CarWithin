@@ -1,0 +1,45 @@
+﻿﻿name: CarWithin NS150LA test IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/ns150la-wake-regression-macos15]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: '9212d828db60a44daa241f8e69f9d411c9201e3f'
+          persist-credentials: false
+      - name: Check legacy compatibility
+        run: python3 Tools/verify_legacy62.py
+      - name: Run motorcycle protocol smoke tests
+        run: bash Tools/test_motorcycle.sh
+      - name: Run PXC protocol smoke tests
+        run: bash Tools/test_tailing.sh
+      - name: Build the NS150LA branch
+        run: |
+          xcodebuild -version
+          python3 Tools/generate_project.py
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/source CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC
+      - name: Package and verify the unsigned IPA
+        shell: bash
+        run: |
+          apps=(build/source/Build/Products/Release-iphoneos/*.app)
+          [[ ${#apps[@]} -eq 1 && -d "${apps[0]}" ]]
+          app="${apps[0]}"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          lipo "$app/$executable" -verify_arch arm64
+          mkdir Payload
+          ditto "$app" "Payload/${app##*/}"
+          zip -qry CarWithin-NS150LA-test-unsigned.ipa Payload
+          unzip -tq CarWithin-NS150LA-test-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-NS150LA-test-unsigned
+          path: CarWithin-NS150LA-test-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
