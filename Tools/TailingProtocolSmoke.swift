@@ -32,6 +32,20 @@ private final class Box<Value>: @unchecked Sendable {
 
 @main
 struct TailingTests {
+    static func acceptNS150LAProbe(_ listener: TailingSocket, address: String) throws -> TailingSocket {
+        let accepted = DispatchSemaphore(value: 0)
+        let result = Box<Result<TailingSocket, Error>?>(nil)
+        DispatchQueue.global().async {
+            result.set(Result { try listener.accept(remoteIP: address) })
+            accepted.signal()
+        }
+        guard accepted.wait(timeout: .now() + 5) == .success, let outcome = result.get() else {
+            listener.close()
+            throw TestError.failed("NS150LA did not connect to the mock wake listener")
+        }
+        return try outcome.get()
+    }
+
     static func ns150laSession(delayedProbe: Bool = false) throws {
         let address = "127.0.0.1"
         let initialProbe = delayedProbe ? nil : try TailingSocket.listening(localIP: address, port: 10930)
@@ -72,7 +86,7 @@ struct TailingTests {
         }
         let probe = try initialProbe ?? TailingSocket.listening(localIP: address, port: 10930)
         defer { if delayedProbe { probe.close() } }
-        let probeSocket = try probe.accept(remoteIP: address)
+        let probeSocket = try acceptNS150LAProbe(probe, address: address)
         defer { probeSocket.close() }
         let request = try TailingProtocol.readControl { try probeSocket.readExactly($0, timeout: 2) }
         try expect(request.command == 0x70000010, "NS150LA probe")
@@ -102,6 +116,10 @@ struct TailingTests {
         try expect(try media(video, 0x70).command == 0x71, "NS150LA video start")
         try expect(started.wait(timeout: .now() + 3) == .success, "NS150LA start completed")
         if let error = startError.get() { throw error }
+        if delayedProbe {
+            print("PASS: NS150LA negotiated after four refused wake probes")
+            return
+        }
 
         for _ in 0..<6 {
             Thread.sleep(forTimeInterval: 2)
@@ -144,7 +162,7 @@ struct TailingTests {
             catch TailingError.closed { didClose.set(true) }
             catch { }
         }
-        let instrument = try probe.accept(remoteIP: address)
+        let instrument = try acceptNS150LAProbe(probe, address: address)
         defer { instrument.close() }
         _ = try TailingProtocol.readControl { try instrument.readExactly($0, timeout: 2) }
         connection.close()

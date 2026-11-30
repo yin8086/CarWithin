@@ -1,4 +1,4 @@
-﻿name: CarWithin NS150LA test IPA
+name: CarWithin NS150LA test IPA
 on:
   workflow_dispatch:
   push:
@@ -12,14 +12,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: '9212d828db60a44daa241f8e69f9d411c9201e3f'
+          ref: 'dca5fd230dc121239acc421376292608bafbebb1'
           persist-credentials: false
       - name: Check legacy compatibility
         run: python3 Tools/verify_legacy62.py
       - name: Run motorcycle protocol smoke tests
         run: bash Tools/test_motorcycle.sh
       - name: Run PXC protocol smoke tests
-        run: bash Tools/test_tailing.sh
+        timeout-minutes: 6
+        run: python3 -c 'import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(["bash", "Tools/test_tailing.sh"])))'
       - name: Build the NS150LA branch
         run: |
           xcodebuild -version
